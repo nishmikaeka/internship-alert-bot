@@ -18,11 +18,11 @@ sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
 
 
 # ─── CONFIGURATION ───────────────────────────────────────────────────────────
-# This looks for a variable on the system; if not found, it defaults to None
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 TELEGRAM_CHAT_ID   = os.getenv("TELEGRAM_CHAT_ID")
 
 SEARCH_KEYWORDS = [
+    # Original keywords
     "backend developer intern",
     "backend engineer intern",
     "full stack developer intern",
@@ -35,9 +35,28 @@ SEARCH_KEYWORDS = [
     "software engineer internship",
     "backend engineer internship",
     "backend developer internship",
+
+    # ── NEW: "Intern - X" style titles (word-order variants) ──
+    "intern software engineering",
+    "intern backend engineering",
+    "intern full stack",
+    "intern fullstack",
+    "intern frontend",
+    "intern web developer",
+    "intern developer",
+
+    # ── NEW: broader engineering intern catches ──
+    "software engineering intern",
+    "engineering intern",
+    "web developer intern",
+    "web development intern",
+    "junior software engineer",
+    "entry level software engineer",
+    "entry level developer",
+
 ]
 
-LOCATIONS = ["Sri Lanka", "remote"]
+LOCATIONS = ["Sri Lanka", "remote", "worldwide"]
 DB_PATH   = "seen_jobs.db"
 
 # ─── LOGGING ─────────────────────────────────────────────────────────────────
@@ -125,7 +144,7 @@ def scrape_linkedin(keyword: str, location: str) -> list[dict]:
     f_TPR=r86400 filters for jobs posted in the last 24 hours.
     """
     jobs      = []
-    is_remote = location.lower() == "remote"
+    is_remote = location.lower() in ("remote", "worldwide")
 
     params = {
         "keywords": (keyword + " remote") if is_remote else keyword,
@@ -163,13 +182,41 @@ def scrape_linkedin(keyword: str, location: str) -> list[dict]:
     log.info(f"LinkedIn [{keyword} / {location}]: {len(jobs)} listings found")
     return jobs
 
-# ─── RELEVANCE FILTER ────────────────────────────────────────────────────────
+# ─── FILTERS ─────────────────────────────────────────────────────────────────
 
-MUST_HAVE = ["intern", "internship", "trainee", "graduate", "entry"]
+MUST_HAVE = ["intern", "internship", "trainee", "graduate", "entry", "junior"]
+
+# ─── COMPANY BLACKLIST ───────────────────────────────────────────────────────
+# Add company names here (case-insensitive) to stop receiving their alerts.
+# Partial matches work — e.g. "zenithbyte" will block "Zenithbyte Pvt Ltd" too.
+BLACKLISTED_COMPANIES = [
+    "zenithbyte",
+    "infrabyte consulting",
+    "skillzenloop",
+    "dexter's tech",
+    "dexters tech",
+    "webs it solution",
+    "fetchjobs.co",
+    "argo intern",
+    "qskill",
+    "craticai",
+    "wake up whistle",
+    "acrotinel",
+    "iart technologies",
+    "vrutsa solutions",
+    "krafzen",
+    "fireblaze ai school",
+    "ai startup impact",
+    "web boost solutions by um",
+]
 
 def is_relevant(title: str) -> bool:
     t = title.lower()
     return any(w in t for w in MUST_HAVE)
+
+def is_blacklisted(company: str) -> bool:
+    c = company.lower().strip()
+    return any(b in c for b in BLACKLISTED_COMPANIES)
 
 # ─── CORE LOOP ───────────────────────────────────────────────────────────────
 
@@ -181,6 +228,9 @@ def run_check():
         for location in LOCATIONS:
             for job in scrape_linkedin(keyword, location):
                 if not is_relevant(job["title"]):
+                    continue
+                if is_blacklisted(job["company"]):
+                    log.info(f"Skipped (blacklisted): {job['company']} — {job['title']}")
                     continue
                 if is_new(job["id"]):
                     mark_seen(job["id"], job["title"])
@@ -208,7 +258,7 @@ def main():
         "📡 Source: <b>LinkedIn</b>\n"
         "🕐 Checking every ~1 hour\n"
         "🗓 Filter: jobs posted in the last 24 hours\n"
-        "📍 Locations: Sri Lanka + Remote"
+        "📍 Locations: Sri Lanka + Remote + Worldwide"
     )
 
     while True:
