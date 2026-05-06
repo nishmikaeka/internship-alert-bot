@@ -50,9 +50,7 @@ SEARCH_KEYWORDS = [
     "engineering intern",
     "web developer intern",
     "web development intern",
-    "junior software engineer",
-    "entry level software engineer",
-    "entry level developer",
+
 
 ]
 
